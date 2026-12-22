@@ -1,0 +1,45 @@
+# Démarrage complet : docker compose up --build
+# Console Redpanda (topics, messages, lag du groupe de consommateurs) : http://localhost:8080
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda start --mode dev-container --smp 1 --memory 1G
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+    ports: ["19092:19092"]
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      retries: 20
+
+  console:
+    image: redpandadata/console:v2.7.2
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports: ["8080:8080"]
+    depends_on:
+      redpanda: { condition: service_healthy }
+
+  producer:
+    build: .
+    command: ["produce", "--source", "live", "--checkpoint", "/state/sse_checkpoint.txt"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+    volumes: ["state:/state"]
+    restart: unless-stopped
+    depends_on:
+      redpanda: { condition: service_healthy }
+
+  processor:
+    build: .
+    command: ["process", "--db", "/state/wikistream.duckdb"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+    volumes: ["state:/state"]
+    restart: unless-stopped
+    depends_on:
+      redpanda: { condition: service_healthy }
+
+volumes:
+  state:

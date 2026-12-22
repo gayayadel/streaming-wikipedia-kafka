@@ -1,0 +1,6 @@
+.venv
+data/*.duckdb*
+data/*.txt
+data/*.log
+reports
+tests
